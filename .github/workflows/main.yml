@@ -8,19 +8,28 @@ on:
       - 'MyLedger_Android_Project.zip'
       - '.github/workflows/main.yml'
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Build Android App
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract Android project
+      - name: Check and extract project
         run: |
+          if [ ! -f MyLedger_Android_Project.zip ]; then
+            echo "ERROR: Project ZIP not found"
+            exit 1
+          fi
+          mkdir -p project
           unzip -q MyLedger_Android_Project.zip -d project
 
-      - name: Set up Java
+      - name: Set up Java JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,16 +38,20 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Build APK
+      - name: Find Gradle and build APK
         run: |
-          GRADLEW=$(find project -type f -name gradlew | head -n 1)
+          GRADLEW=$(find project -type f -name gradlew -print -quit)
+
           if [ -z "$GRADLEW" ]; then
-            echo "ERROR: Gradle wrapper not found"
+            echo "ERROR: Gradle wrapper not found in ZIP"
             exit 1
           fi
+
+          PROJECT_DIR=$(dirname "$GRADLEW")
           chmod +x "$GRADLEW"
-          cd "$(dirname "$GRADLEW")"
-          ./gradlew assembleDebug
+
+          cd "$PROJECT_DIR"
+          ./gradlew --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -46,4 +59,5 @@ jobs:
           name: MyLedger-APK
           path: project/**/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 7
           
